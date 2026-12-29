@@ -13,7 +13,7 @@ or a law breaks, it is refused, with the shortest way there.
 It needs Swift 6, and iOS 17, macOS 14, watchOS 10, tvOS 17 or visionOS 1. It has no dependencies and no macros.
 
 ```swift
-.package(url: "https://github.com/turbotobias/state-machine-swift", exact: "0.1.0")
+.package(url: "https://github.com/turbotobias/state-machine-swift", exact: "0.1.1")
 ```
 
 A machine is its types and a few functions:

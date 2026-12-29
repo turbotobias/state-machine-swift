@@ -241,9 +241,16 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
   for one in owes.flatMap(\.met) where !owed_.contains(one) { throw Wrong("nothing asks for \(one.name)") }
   // Some single mistake has to break it: another state than the one it goes to, or the jobs of another move.
   let states = try mistaken()
+  // As another move has them, or with one forgotten.
+  var jobs: [[String]: [M.Job]] = [:]
+  for one in all {
+    let (words, own) = (one.jobs.map { $0.words.joined(separator: " ") }, one.move.jobs)
+    jobs[words] = own
+    for gone in own.indices { jobs[Array(words[..<gone] + words[(gone + 1)...])] = Array(own[..<gone] + own[(gone + 1)...]) }
+  }
   for law in laws {
     let breaks = states.contains { to in all.contains { M.breaks(law.one, Move(from: $0.move.from, e: $0.move.e, to: to, jobs: $0.move.jobs)) } }
-      || all.contains { is_ in all.contains { M.breaks(law.one, Move(from: $0.move.from, e: $0.move.e, to: $0.move.to, jobs: is_.move.jobs)) } }
+      || all.contains { one in jobs.values.contains { M.breaks(law.one, Move(from: one.move.from, e: one.move.e, to: one.move.to, jobs: $0)) } }
     if !breaks { throw Wrong("nothing could break \(said(law.words)): it says nothing") }
   }
   var lines: [String] = []

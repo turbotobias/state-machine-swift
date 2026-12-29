@@ -81,3 +81,22 @@ private func onDisk(_ test: (String) async throws -> Void) async throws {
   }
   #expect(did == ["x", "y"])
 }
+
+/// It tells at every move, so only a forgotten job breaks its law.
+private enum Lamp: Machine {
+  static let proved = prove()
+  enum State: Finite { case off, on }
+  enum Event: Finite { case flip }
+  enum Job: Finite { case tell }
+  enum Law: Finite { case nobodyIsTold }
+  static let start = State.off
+  static func on(_ s: State, _ e: Event, _ now: Now, _ jobs: inout [Job]) -> State {
+    jobs.append(.tell)
+    return s == .on ? .off : .on
+  }
+  static func ignores(_ s: State) -> [Event] { [] }
+  static func breaks(_ law: Law, _ move: Move<Self>) -> Bool { move.jobs.isEmpty }
+}
+@Test func aLawMaySayThatSomethingIsAlwaysTold() throws {
+  #expect(try proof(of: Lamp.self).moves == "off on flip -> on + tell\non on flip -> off + tell")
+}
