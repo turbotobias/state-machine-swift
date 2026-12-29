@@ -13,7 +13,7 @@ or a law breaks, it is refused, with the shortest way there.
 It needs Swift 6, and iOS 17, macOS 14, watchOS 10, tvOS 17 or visionOS 1. It has no dependencies and no macros.
 
 ```swift
-.package(url: "https://github.com/turbotobias/state-machine-swift", exact: "0.1.3")
+.package(url: "https://github.com/turbotobias/state-machine-swift", exact: "0.1.4")
 ```
 
 A machine is its types and a few functions:
@@ -161,7 +161,8 @@ at the clock may not be caught either: keep all of it in its own file, which imp
 ## More
 
 - [Examples/Order.swift](Examples/Order.swift): a seat, its hold and its payment, with a law for each way to lose money.
-- The same for [TypeScript and Effect](https://github.com/turbotobias/state-machine-ts-effect) and
+- The same for [TypeScript and Effect](https://github.com/turbotobias/state-machine-ts-effect),
+  [Rust](https://github.com/turbotobias/state-machine-rust) and
   [Blood](https://github.com/turbotobias/state-machine-blood), with the same tables. The names of cases are written as each
   language does.
 - [AGENTS.md](AGENTS.md): how to change this repository.

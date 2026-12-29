@@ -102,6 +102,47 @@ private enum Lamp: Machine {
 }
 
 /// All it is told is until when.
+private enum Bells: Machine {
+  static let proved = prove(file: "")
+  enum State: Finite { case off, both(until: Due), last(until: Due) }
+  enum Event: Finite { case start, first, second }
+  enum Job: Finite { case ring, stop }
+  static let start = State.off
+  static func on(_ s: State, _ e: Event, _ now: Now, _ jobs: inout [Job]) -> State {
+    switch (s, e) {
+    case (.off, .start): return .both(until: now + .seconds(1))
+    case (.both(let until), .first):
+      jobs.append(.ring)
+      return .last(until: until)
+    case (.last, .second):
+      jobs = [.stop]
+      return .off
+    default: return s
+    }
+  }
+  static func due(_ s: State) -> [(Due, Event)] {
+    switch s {
+    case .off: []
+    case .both(let until): [(until, .first)]
+    case .last(let until): [(until, .second)]
+    }
+  }
+  static func ignores(_ s: State) -> [Event] {
+    switch s {
+    case .off: [.first, .second]
+    case .both: [.start, .second]
+    case .last: [.start, .first]
+    }
+  }
+}
+/// Two times that have come at once, and the later one empties the list.
+@Test func aMoveSeesOnlyItsOwnJobs() {
+  let at = Date(timeIntervalSince1970: 0)
+  var bells = Bells.proved.hold()
+  #expect(bells.hear(.start, at: at).isEmpty)
+  let jobs = bells.wake(at: at + 1)
+  #expect(jobs == [Bells.Job.ring, .stop])
+}
 private enum Alive: Machine {
   static let proved = prove()
   enum State: Finite { case off, on(until: Due) }

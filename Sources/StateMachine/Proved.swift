@@ -48,8 +48,10 @@ public struct Proved<M: Machine>: Sendable {
   func run(_ from: M.State, _ e: M.Event?, _ now: Date) throws(Unknown) -> (to: M.State, jobs: [M.Job]) {
     var jobs: [M.Job] = []
     func tell(_ s: M.State, _ e: M.Event) throws(Unknown) -> M.State {
-      let to = M.on(s, e, Now(ms: now.ms, stopped: false), &jobs)
+      var own: [M.Job] = []
+      let to = M.on(s, e, Now(ms: now.ms, stopped: false), &own)
       guard knows(to) else { throw Unknown(text: "\(to)") }
+      jobs += own
       return to
     }
     var s = from

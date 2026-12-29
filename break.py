@@ -190,6 +190,7 @@ IN_SAVING = [
 ('a second one replaces the first',Q,"on conflict do nothing returning id","on conflict do update set row = ?2 returning id",'itIsSaved'),
 ('what was not proved happens',P,'      guard knows(to) else { throw Unknown(text: "\\(to)") }\n','','whatWasNotProved'),
 ('what has come is told after what happens',P,"    while let (time, late) = M.first(s), time.ms <= now.ms { s = try tell(s, late) }\n    if let e { s = try tell(s, e) }\n","    if let e { s = try tell(s, e) }\n    while let (time, late) = M.first(s), time.ms <= now.ms { s = try tell(s, late) }\n",'whereItIsHeld'),
+('a move sees the jobs of the one before',P,"var own: [M.Job] = []","var own = jobs\n      jobs = []",'aMoveSeesOnly'),
 ('a screen does not wake',P,"        self.wake()\n","",'oneThatAScreenShows'),
 ('a screen sleeps only once',P,"        self.alarm = nil\n","",'aLaterTime'),
 ('a job inside a job comes first',P,"    guard !working else { return }\n","",'jobsAreDone'),
