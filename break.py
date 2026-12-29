@@ -176,7 +176,10 @@ def sh(cmd, cwd, most=300):
     p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, stdin=subprocess.DEVNULL, start_new_session=True)
     try: said, _ = p.communicate(timeout=most)
     except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGKILL); said, _ = p.communicate()
+        os.killpg(p.pid, signal.SIGKILL)
+        # Swift runs the tests in a program that is of no group of ours: it is known by the folder it runs from.
+        subprocess.run(['pkill', '-9', '-f', os.path.realpath(cwd) + '/'])
+        said, _ = p.communicate()
         return 1, said + NEVER
     return p.returncode, re.sub(r'\x1b\[[0-9;]*m', '', said)
 def copy(d): shutil.copytree(HERE, d, ignore=shutil.ignore_patterns('.build', '.git', '*.sh'))
