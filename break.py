@@ -194,6 +194,7 @@ IN_SAVING = [
 ('a move sees the jobs of the one before',P,"var own: [M.Job] = []","var own = jobs\n      jobs = []",'aMoveSeesOnly'),
 ('a screen does not wake',P,"        self.wake()\n","",'oneThatAScreenShows'),
 ('it stops itself as it wakes',P,"        self.alarm = nil\n","",'whatItDoesWhenItWakes'),
+('what has come is waited for',P,"        if left > 0 { do {","        if left >= 0 { do {",'whatHasComeIsNotWaitedFor'),
 ('a clock that is set back puts it off',P,"        self.latest = max(self.latest, due)\n","",'aClockThatIsSetBack'),
 ('a job inside a job comes first',P,"    guard !working else { return }\n","",'jobsAreDone'),
 ]

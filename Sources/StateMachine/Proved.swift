@@ -139,7 +139,7 @@ public final class Live<M: Machine> {
     alarm = held.due.map { due in
       let left = max(0, due.timeIntervalSince(now()))
       return (due, Task { [weak self, sleep] in
-        do { try await sleep(left) } catch { return }
+        if left > 0 { do { try await sleep(left) } catch { return } }
         guard !Task.isCancelled, let self else { return }
         self.alarm = nil
         self.latest = max(self.latest, due)

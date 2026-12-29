@@ -168,6 +168,14 @@ extension Kept<Order> {
   #expect(seat.state.seat == .free)
   #expect(slept == [15 * 60, 15 * 60])
 }
+@MainActor @Test func whatHasComeIsNotWaitedFor() async throws {
+  var slept = 0
+  var held = Pair.proved.hold()
+  held.hear(.b, at: Date(timeIntervalSince1970: 0))
+  let pair = Live<Pair>(held, work: { _ in }, now: { Date(timeIntervalSince1970: 30) }, sleep: { _ in slept += 1 })
+  for _ in 0..<100 where pair.state.b != .asked { await Task.yield() }
+  #expect(pair.state.b == .asked && slept == 0)
+}
 @MainActor @Test func whatItDoesWhenItWakesIsNotCancelled() async throws {
   var cancelled: [Bool] = []
   let pair = Live<Pair>(work: { _ in cancelled.append(Task.isCancelled) }, sleep: { _ in })
