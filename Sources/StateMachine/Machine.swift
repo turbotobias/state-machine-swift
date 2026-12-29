@@ -94,7 +94,7 @@ public struct Due: Finite, CustomStringConvertible {
   public static func later(_ a: Due, _ b: Due) -> Due { a.ms < b.ms ? b : a }
 }
 extension Date {
-  var ms: Int64 { Int64((timeIntervalSince1970 * 1000).rounded(.down)) }
+  var ms: Int64 { Int64((timeIntervalSince1970 * 1000).rounded()) }
 }
 public struct Now: Sendable {
   let ms: Int64, stopped: Bool

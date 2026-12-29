@@ -168,6 +168,24 @@ extension Kept<Order> {
   #expect(seat.state.seat == .free)
   #expect(slept == [15 * 60, 15 * 60])
 }
+@Test func aTimeIsTheSameWhenItComesBack() {
+  let lost = stride(from: 1_500_000_000_000.0, to: 2_500_000_000_000, by: 99_999_989).filter { ms in
+    let due = Due(Date(timeIntervalSince1970: ms / 1000))
+    return Due(due.date) != due || due.date != Date(timeIntervalSince1970: ms / 1000)
+  }
+  #expect(lost == [])
+}
+@MainActor @Test func whatIsPutOffBeforeItIsWaitedForAsksForNoSleep() async throws {
+  var slept: [TimeInterval] = []
+  let seat = Live<Order>(work: { _ in }, now: { Date(timeIntervalSince1970: 0) }, sleep: { time in
+    slept.append(time)
+    try await Task.sleep(for: .seconds(60))
+  })
+  seat.hear(.hold)
+  seat.hear(.leave)
+  for _ in 0..<100 { await Task.yield() }
+  #expect(seat.state.seat == .free && slept == [])
+}
 @MainActor @Test func whatHasComeIsNotWaitedFor() async throws {
   var slept = 0
   var held = Pair.proved.hold()
