@@ -38,9 +38,9 @@ private func with<A: Finite>(_ one: A, _ other: (Tree) -> Tree) throws -> A {
   }
   return try together(A.self, each(try StateMachine.apart(one)))
 }
-/// The same, when every time is one.
-private func stopped<A: Finite>(_ one: A) throws -> A {
-  try with(one) { if case .due = $0 { .due(0) } else { $0 } }
+/// The same, when every time is this one.
+private func timed<A: Finite>(_ one: A, _ ms: Int64) throws -> A {
+  try with(one) { if case .due = $0 { .due(ms) } else { $0 } }
 }
 
 /// One event in one state, and what comes of it.
@@ -71,10 +71,14 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
   let happens = try Picks.all(M.Event.self, .one, most: 5_000).map(Seen.init)
   func most<A>(_ all: [Seen<A>], _ is_: (String) -> Bool) -> Int { all.map { $0.words.filter(is_).count }.max() ?? 0 }
   // A machine can only ask whether two ids are the same, and which of two turns is newer. So a state holds the first ids there
-  // are, and its turns have room before, between and after them for all that an event brings. That is every way there is.
+  // are, and turns with room between them; and an event is tried once for each place that what it holds can have beside
+  // those: the same as one of them, or between. That is every way there is.
   let (ids, turns) = ((most(shapes, isId), most(happens, isId)), (most(shapes, isTurn), most(happens, isTurn)))
-  let room = turns.1 + 1
-  let all_ = Tried(ids: max(2, ids.0 + ids.1), turns: Array(1...Int64(max(2, (turns.0 + 1) * room - 1))))
+  let letters = (0...(ids.0 + ids.1)).map(letter), room = Int64(1) << (turns.1 + 1), top = Int64(turns.0 + 1) * room
+  func places(_ line: [Int64]) -> [Int64] {
+    let ends = [0] + line + [top]
+    return line + zip(ends, ends.dropFirst()).map { ($0 + $1) / 2 }
+  }
   func placed(_ s: Seen<M.State>) throws -> Seen<M.State> {
     var been: [String] = []
     let order = Set(s.words.filter(isTurn)).compactMap { Int64($0.dropFirst()) }.sorted()
@@ -83,13 +87,55 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
       case .id(let id):
         if !been.contains(id) { been.append(id) }
         return .id(letter(been.firstIndex(of: id) ?? 0))
-      case .turn(let turn): return .turn(Int64(((order.firstIndex(of: turn) ?? 0) + 1) * room))
+      case .turn(let turn): return .turn(Int64((order.firstIndex(of: turn) ?? 0) + 1) * room)
       default: return held
       }
     })
   }
-  let events = try Picks.all(M.Event.self, all_, most: 5_000).map(Seen.init)
-  let stills = try events.map { try stopped($0.one) }
+  /// What a word could be instead, beside these: one that is there, or another.
+  func could(_ word: String, beside words: [String]) -> [String] {
+    var had: [String] = []
+    for one in words where one.first == word.first && !had.contains(one) { had.append(one) }
+    if isId(word) { return had + letters.map { "#\($0)" }.filter { !had.contains($0) }.prefix(1) }
+    return places(had.compactMap { Int64($0.dropFirst()) }.sorted()).map { "~\($0)" }
+  }
+  func holds(_ word: String) -> Bool { isId(word) || isTurn(word) }
+  /// The same event, holding these.
+  func holding(_ e: M.Event, _ held: [String]) throws -> M.Event {
+    var i = -1
+    return try with(e) {
+      switch $0 {
+      case .id:
+        i += 1
+        return .id(String(held[i].dropFirst()))
+      case .turn:
+        i += 1
+        return .turn(Int64(held[i].dropFirst()) ?? 0)
+      default: return $0
+      }
+    }
+  }
+  /// An event, and the same with other times in it.
+  typealias Happens = (e: Seen<M.Event>, later: M.Event)
+  var known: [[String]: [Happens]] = [:]
+  /// Every event there is, for a state that holds these.
+  func events(for words: [String]) throws -> [Happens] {
+    let here = Set(words.filter(holds)).sorted()
+    if let all = known[here] { return all }
+    let all = try happens.flatMap { e in
+      var some: [[String]] = [[]]
+      for word in e.words.filter(holds) {
+        some = some.flatMap { held in could(word, beside: here + held).map { held + [$0] } }
+        if some.count > 20_000 { throw Wrong("\(M.Event.self) can be more than 20000 things: a number, or too much at once") }
+      }
+      return try some.map { held in
+        let one = try holding(e.one, held)
+        return (try Seen(one), try timed(one, 1))
+      }
+    }
+    known[here] = all
+    return all
+  }
   let laws = try Picks.all(M.Law.self, .one, most: 1_000).map(Seen.init)
   let owes = try Picks.all(M.Job.self, .one, most: 5_000).map(Seen.init)
   guard cases(M.Event.self) != nil else { throw Wrong("an event has to be an enum") }
@@ -126,11 +172,12 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
       return seen
     }
   }
-  /// Asked again a minute later, and when all times are one: it has to say the same.
-  func move(_ from: Seen<M.State>, _ e: Seen<M.Event>, _ still: (M.State, M.Event)) throws -> Answer<M> {
+  /// Asked again a minute later with other times in the event, and when all times are one: it has to say the same.
+  func move(_ from: Seen<M.State>, _ it: Happens, _ still: M.State) throws -> Answer<M> {
+    let e = it.e
     let one = try ask(from.one, e.one, Now(ms: 0, stopped: false))
-    let again = try ask(from.one, e.one, Now(ms: 60_000, stopped: false))
-    let third = try ask(still.0, still.1, Now(ms: 0, stopped: true))
+    let again = try ask(from.one, it.later, Now(ms: 60_000, stopped: false))
+    let third = try ask(still, e.one, Now(ms: 0, stopped: true))
     func says(_ it: (to: M.State, jobs: [M.Job])) throws -> [String] { try StateMachine.says(seen(it.to), seen(it.jobs)) }
     let then = try says(one)
     guard try then == says(again), try then == says(third) else {
@@ -140,19 +187,17 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
       move: Move(from: from.one, e: e.one, to: one.to, jobs: one.jobs), from: from, on: e, to: try seen(one.to), jobs: try seen(one.jobs),
       nothing: again.jobs.isEmpty && again.to == from.one, then: then.joined(separator: "\n"))
   }
-  /// The moves where an id or a turn in the event makes no difference: with any other in its place it goes the same way.
-  func forAny(_ all: [Answer<M>]) -> Set<Int> {
-    var same: Set<Int> = []
-    for i in 0..<(all.map(\.on.words.count).max() ?? 0) {
-      var alike: [[String]: [Int]] = [:]
-      for (at, one) in all.enumerated() where i < one.on.words.count && (isId(one.on.words[i]) || isTurn(one.on.words[i])) {
-        var rest = one.on.words
-        rest[i] = "any"
-        alike[rest, default: []].append(at)
+  /// Whether an id or a turn in the event makes no difference: with any other in its place it goes the same way.
+  func forAny(_ one: Answer<M>) throws -> Bool {
+    let held = one.on.words.filter(holds)
+    return try held.indices.contains { i in
+      try could(held[i], beside: one.from.words + held).allSatisfy { other in
+        var instead = held
+        instead[i] = other
+        let it = try ask(one.from.one, try holding(one.on.one, instead), Now(ms: 0, stopped: false))
+        return try says(seen(it.to), seen(it.jobs)).joined(separator: "\n") == one.then
       }
-      for (_, some) in alike where some.count > 1 && Set(some.map { all[$0].then }).count == 1 { same.formUnion(some) }
     }
-    return same
   }
   /// Refuses what opens as something else than what it was when it was saved.
   func comesBack<A>(_ one: Seen<A>, _ what: String) throws {
@@ -172,15 +217,14 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
         return try ask(at, e, Now(ms: now.ms, stopped: false)).to
       }
     }
-    let still = try stopped(s.one)
-    let all = try zip(events, stills).map { try move(s, $0, (still, $1)) }
-    let same = forAny(all)
-    for (at, one) in all.enumerated() {
+    let still = try timed(s.one, 0)
+    let all = try events(for: s.words).map { try move(s, $0, still) }
+    for one in all {
       let on = "\(here) on \(said(one.on.words)) -> \(said(one.to.words))"
       for law in laws where M.breaks(law.one, one.move) { throw Wrong("it breaks \(said(law.words)): \(on)") }
       if M.due(one.to.one).count != one.to.words.filter({ $0 == "@due" }).count { throw Wrong("it holds a time that never comes: \(on)") }
       for job in one.jobs { try comesBack(job, "the job \(said(job.words))") }
-      if one.movesOn, same.contains(at) { throw Wrong("it goes the same way whichever id it says, so compare it or keep it: \(on)") }
+      if one.movesOn, try forAny(one) { throw Wrong("it goes the same way whichever id it says, so compare it or keep it: \(on)") }
     }
     let silent = Set(all.filter(\.nothing).compactMap { name(of: $0.move.e) }), claimed = Set(M.ignores(s.one).compactMap(name))
     for one in silent.subtracting(claimed).sorted() {
@@ -193,10 +237,16 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
 
   /// Every state, right or wrong, with as many ids and turns as there is room for.
   func mistaken() throws -> [M.State] {
-    for few in stride(from: max(all_.ids, all_.turns.count), through: 2, by: -1) {
-      let (ids, turns) = (min(few, all_.ids), min(few, all_.turns.count))
-      let with = Tried(ids: ids, turns: (0..<turns).map { all_.turns[$0 * (all_.turns.count - 1) / max(1, turns - 1)] })
-      let count = shapes.reduce(0.0) { $0 + pow(Double(ids), Double($1.words.filter(isId).count)) * pow(Double(turns), Double($1.words.filter(isTurn).count)) }
+    // The places of those that are there, then the first between them, and the first beside those.
+    var line: [Int64] = []
+    for step in [room, room / 2, room / 4] where step > 0 {
+      for turn in stride(from: step, to: top, by: Int64.Stride(step)) where !line.contains(turn) { line.append(turn) }
+    }
+    for few in stride(from: max(2, letters.count, line.count), through: 2, by: -1) {
+      let with = Tried(ids: min(few, letters.count), turns: Array(line.prefix(few)))
+      let count = shapes.reduce(0.0) {
+        $0 + pow(Double(with.ids), Double($1.words.filter(isId).count)) * pow(Double(with.turns.count), Double($1.words.filter(isTurn).count))
+      }
       if count <= 20_000 || few == 2 { return try Picks.all(M.State.self, with, most: 200_000) }
     }
     return []
@@ -234,7 +284,7 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
   try holds(owed, all.flatMap(\.jobs), "owe")
   let real = all.filter { !$0.nothing }
   let heard = Set(real.map(\.on.kind))
-  for e in events where !heard.contains(e.kind) { throw Wrong("no state answers \(said(e.words))") }
+  for (e, _) in try events(for: []) where !heard.contains(e.kind) { throw Wrong("no state answers \(said(e.words))") }
   let met = Set(come.flatMap(\.met))
   for one in shapes.flatMap(\.met) where !met.contains(one) { throw Wrong("nothing leads to \(one.name)") }
   let owed_ = Set(all.flatMap { $0.jobs.flatMap(\.met) })

@@ -156,11 +156,11 @@ extension Kept<Order> {
   let hands = Hands()
   var slept: [TimeInterval] = []
   // It always sleeps a minute too short, as it does when somebody sets the clock back.
-  let seat = Live<Order>(now: { hands.now }, sleep: { time in
+  let seat = Live<Order>(work: { _ in }, now: { hands.now }, sleep: { time in
     slept.append(time)
     await Task.yield()
     hands.go(slept.count == 1 ? time - 60 : time)
-  }, work: { _ in })
+  })
   seat.hear(.hold)
   while seat.state.seat != .free { await Task.yield() }
   #expect(slept == [15 * 60, 60])

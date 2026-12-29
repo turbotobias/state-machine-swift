@@ -101,9 +101,9 @@ public final class Live<M: Machine> {
   @ObservationIgnored private let sleep: @MainActor (TimeInterval) async throws -> Void
 
   public init(
-    _ held: Held<M> = M.proved.hold(), now: @escaping () -> Date = { Date() },
-    sleep: @escaping @MainActor (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
-    work: @escaping (M.Job) -> Void = { assertionFailure("nobody does \($0)") }
+    _ held: Held<M> = M.proved.hold(), work: @escaping (M.Job) -> Void = { assertionFailure("nobody does \($0)") },
+    now: @escaping () -> Date = { Date() },
+    sleep: @escaping @MainActor (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
   ) {
     (self.held, state, self.now, self.sleep, self.work) = (held, held.state, now, sleep, work)
     set()

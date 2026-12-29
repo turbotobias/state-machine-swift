@@ -100,3 +100,21 @@ private enum Lamp: Machine {
 @Test func aLawMaySayThatSomethingIsAlwaysTold() throws {
   #expect(try proof(of: Lamp.self).moves == "off on flip -> on + tell\non on flip -> off + tell")
 }
+
+/// All it is told is until when.
+private enum Alive: Machine {
+  static let proved = prove()
+  enum State: Finite { case off, on(until: Due) }
+  enum Event: Finite { case heard(until: Due), late }
+  enum Law: Finite { case lateIsOff }
+  static let start = State.off
+  static func on(_ s: State, _ e: Event, _ now: Now, _ jobs: inout [Never]) -> State {
+    if case .heard(let until) = e { .on(until: until) } else { .off }
+  }
+  static func due(_ s: State) -> [(Due, Event)] { if case .on(let until) = s { [(until, .late)] } else { [] } }
+  static func ignores(_ s: State) -> [Event] { s == .off ? [.late] : [] }
+  static func breaks(_: Law, _ move: Move<Self>) -> Bool { move.e == .late && move.to != .off }
+}
+@Test func aTimeMayComeFromOutsideAndOnlyThatMayChange() throws {
+  #expect(try proof(of: Alive.self).moves == "off on heard @due -> on @due\non @due on heard @due -> on @due\non @due on late -> off")
+}

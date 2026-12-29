@@ -90,6 +90,31 @@ enum NAME: Machine {
   }
 }
 '''
+SEVEN = '''import StateMachine
+/// Seven turns at once: wrong only when two that come are both between two that are there, the one before the other.
+enum NAME: Machine {
+  static let proved = prove()
+  enum State: Finite { case none, all(a: Turn, b: Turn, c: Turn) }
+  enum Event: Finite { case set(a: Turn, b: Turn, c: Turn), heard(w: Turn, x: Turn, y: Turn, z: Turn), clear }
+  enum Law: Finite { case onlyClearClears }
+  static let start = State.none
+  static func on(_ s: State, _ e: Event, _ now: Now, _ jobs: inout [Never]) -> State {
+    switch (s, e) {
+    case (.none, .set(let a, let b, let c)): .all(a: a, b: b, c: c)
+    case (.all, .clear): .none
+    case (.all(let a, let b, let c), .heard(let w, let x, let y, let z)): a < y && y < x && x < b && z == c && w > c ? .none : s
+    default: s
+    }
+  }
+  static func ignores(_ s: State) -> [Event] {
+    let heard = Event.heard(w: .any, x: .any, y: .any, z: .any)
+    return s == .none ? [heard, .clear] : [.set(a: .any, b: .any, c: .any), heard]
+  }
+  static func breaks(_: Law, _ move: Move<Self>) -> Bool {
+    if case .heard = move.e { move.from != .none && move.to == .none } else { false }
+  }
+}
+'''
 TIC = '''import StateMachine
 /// Two times that wake each other, so that it never gets to what it was told.
 enum NAME: Machine {
@@ -122,7 +147,7 @@ enum NAME: Machine {
   }
 }
 '''
-WHOLE = [('five ids at once', FIVE, 'it breaks onlyItsOwnClears'), ('two times that wake each other', TIC, 'comes again at once')]
+WHOLE = [('five ids at once', FIVE, 'it breaks onlyItsOwnClears'), ('two turns between two', SEVEN, 'it breaks onlyClearClears'), ('two times that wake each other', TIC, 'comes again at once')]
 # These the compiler refuses.
 HAND = 'import Examples\nimport StateMachine\n@MainActor func hand() {\n  var seat = Order.proved.hold()\n  let live = Live<Order>()\n  _ = live\n  seat.hear(.hold)\n'
 BY_HAND = [
