@@ -159,3 +159,32 @@ private enum Alive: Machine {
 @Test func aTimeMayComeFromOutsideAndOnlyThatMayChange() throws {
   #expect(try proof(of: Alive.self).moves == "off on heard @due -> on @due\non @due on heard @due -> on @due\non @due on late -> off")
 }
+private enum Errand: Machine {
+  static let proved = prove(file: "")
+  enum State: Finite { case fresh, sending(id: Id, turn: Turn) }
+  enum Event: Finite { case attempt(id: Id, turn: Turn), settled(id: Id) }
+  enum Job: Finite { case send(id: Id, turn: Turn) }
+  enum Law: Finite { case underAnother, older }
+  static let start = State.fresh
+  static func on(_ s: State, _ e: Event, _ now: Now, _ jobs: inout [Job]) -> State {
+    switch (s, e) {
+    case (.sending(let id, _), .settled(let of)): return of == id ? .fresh : s
+    case (.fresh, .settled): return s
+    case (.sending(let id, let last), .attempt(let of, let turn)) where of != id || turn <= last: return s
+    case (_, .attempt(let id, let turn)):
+      jobs.append(.send(id: id, turn: turn))
+      return .sending(id: id, turn: turn)
+    }
+  }
+  static func ignores(_ s: State) -> [Event] {
+    s == .fresh ? [.settled(id: .any)] : [.attempt(id: .any, turn: .any), .settled(id: .any)]
+  }
+  static func breaks(_ law: Law, _ move: Move<Self>) -> Bool {
+    guard case .sending(let was, let last) = move.from else { return false }
+    return move.jobs.contains { job in
+      guard case .send(let id, let turn) = job else { return false }
+      return law == .underAnother ? id != was : turn < last
+    }
+  }
+}
+@Test func aLawMaySayWhichIdAndTurnAJobHasToName() throws { #expect(try !proof(of: Errand.self).moves.isEmpty) }

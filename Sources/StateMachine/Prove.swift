@@ -121,10 +121,10 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
     return places(had.compactMap { Int64($0.dropFirst()) }.sorted()).map { "~\($0)" }
   }
   func holds(_ word: String) -> Bool { isId(word) || isTurn(word) }
-  /// The same event, holding these.
-  func holding(_ e: M.Event, _ held: [String]) throws -> M.Event {
+  /// The same, holding these.
+  func holding<A: Finite>(_ one: A, _ held: [String]) throws -> A {
     var i = -1
-    return try with(e) {
+    return try with(one) {
       switch $0 {
       case .id:
         i += 1
@@ -312,14 +312,30 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
   for one in shapes.flatMap(\.met) where !met.contains(one) { throw Wrong("nothing leads to \(one.name)") }
   let owed_ = Set(all.flatMap { $0.jobs.flatMap(\.met) })
   for one in owes.flatMap(\.met) where !owed_.contains(one) { throw Wrong("nothing asks for \(one.name)") }
-  // Some single mistake has to break it: another state than the one it goes to, or the jobs of another move.
+  // Some single mistake has to break it: another state than the one it goes to, the jobs of another move, one forgotten, or
+  // one that names another.
   let states = try mistaken()
-  // As another move has them, or with one forgotten.
+  func another(_ word: String) -> [String] {
+    if isId(word) { return Array(letters.map { "#\($0)" }.filter { $0 != word }.prefix(1)) }
+    return [room / 2, room, top - room / 2].map { "~\($0)" }
+  }
   var jobs: [[String]: [M.Job]] = [:]
   for one in all {
     let (words, own) = (one.jobs.map { $0.words.joined(separator: " ") }, one.move.jobs)
     jobs[words] = own
-    for gone in own.indices { jobs[Array(words[..<gone] + words[(gone + 1)...])] = Array(own[..<gone] + own[(gone + 1)...]) }
+    for at in own.indices {
+      jobs[Array(words[..<at] + words[(at + 1)...])] = Array(own[..<at] + own[(at + 1)...])
+      let held = one.jobs[at].words.filter(holds)
+      for i in held.indices {
+        for other in another(held[i]) {
+          var (names, says, all) = (held, words, own)
+          names[i] = other
+          all[at] = try holding(own[at], names)
+          says[at] = try seen([all[at]]).flatMap(\.words).joined(separator: " ")
+          jobs[says] = all
+        }
+      }
+    }
   }
   func caseOf(_ words: [String]) -> [String] { words.filter { !holds($0) } }
   let ways = byTurns(all) { caseOf($0.from.words + ["on"] + $0.on.words) }
