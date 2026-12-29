@@ -53,6 +53,27 @@ private struct Answer<M: Machine> {
 /// What it becomes, and what it owes for that.
 private func says<S, J>(_ to: Seen<S>, _ jobs: [Seen<J>]) -> [String] { to.words + jobs.flatMap { ["+"] + $0.words } }
 
+/// One of every kind, then a second of every kind, and so on: those of a kind far from each other.
+private func byTurns<A>(_ all: [A], _ kind: (A) -> [String]) -> [A] {
+  var rows: [[A]] = [], known: [[String]: Int] = [:]
+  for one in all {
+    let kind = kind(one), at = known[kind] ?? rows.count
+    known[kind] = at
+    if at == rows.count { rows.append([one]) } else { rows[at].append(one) }
+  }
+  return (0..<(rows.map(\.count).max() ?? 0)).flatMap { i in
+    rows.compactMap { row in i < row.count ? row[i % 2 == 0 ? i / 2 : (row.count + 1) / 2 + i / 2] : nil }
+  }
+}
+/// Whether it holds for some pair: the first of both are asked first.
+private func somePair<A, B>(_ all: [A], _ others: [B], _ holds: (A, B) -> Bool) -> Bool {
+  for n in 0..<max(all.count, others.count) {
+    if n < others.count, all.prefix(n + 1).contains(where: { holds($0, others[n]) }) { return true }
+    if n < all.count, others.prefix(n).contains(where: { holds(all[n], $0) }) { return true }
+  }
+  return false
+}
+
 /// What the proof found.
 struct Proof<M: Machine>: Sendable {
   let moves: String, kinds: Set<String>
@@ -199,8 +220,10 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
       }
     }
   }
+  var back: Set<String> = []
   /// Refuses what opens as something else than what it was when it was saved.
   func comesBack<A>(_ one: Seen<A>, _ what: String) throws {
+    guard back.insert("\(A.self) \(one.json)").inserted else { return }
     guard let again = try open(A.self, one.json).map(Seen.init), again.json == one.json, again.kind == one.kind, again.one == one.one
     else { throw Wrong("\(what) is saved as \(one.json), which opens as something else") }
   }
@@ -298,15 +321,19 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
     jobs[words] = own
     for gone in own.indices { jobs[Array(words[..<gone] + words[(gone + 1)...])] = Array(own[..<gone] + own[(gone + 1)...]) }
   }
+  func caseOf(_ words: [String]) -> [String] { words.filter { !holds($0) } }
+  let ways = byTurns(all) { caseOf($0.from.words + ["on"] + $0.on.words) }
+  let others = byTurns(try states.map(seen)) { caseOf($0.words) }
   for law in laws {
-    let breaks = states.contains { to in all.contains { M.breaks(law.one, Move(from: $0.move.from, e: $0.move.e, to: to, jobs: $0.move.jobs)) } }
-      || all.contains { one in jobs.values.contains { M.breaks(law.one, Move(from: one.move.from, e: one.move.e, to: one.move.to, jobs: $0)) } }
+    // The few lists of jobs first: what only they can break is not tried with every state there could be.
+    let breaks = somePair(Array(jobs.values), ways) { M.breaks(law.one, Move(from: $1.move.from, e: $1.move.e, to: $1.move.to, jobs: $0)) }
+      || somePair(others, ways) { M.breaks(law.one, Move(from: $1.move.from, e: $1.move.e, to: $0.one, jobs: $1.move.jobs)) }
     if !breaks { throw Wrong("nothing could break \(said(law.words)): it says nothing") }
   }
-  var lines: [String] = []
+  var lines: [String] = [], said_: Set<String> = []
   for one in real {
     let line = said(renamed(one.from.words + ["on"] + one.on.words + ["->"] + says(one.to, one.jobs)))
-    if !lines.contains(line) { lines.append(line) }
+    if said_.insert(line).inserted { lines.append(line) }
   }
   return Proof(moves: lines.joined(separator: "\n"), kinds: Set(come.map(\.kind)))
 }
