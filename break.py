@@ -193,7 +193,8 @@ IN_SAVING = [
 ('a job that names another is no mistake','Sources/StateMachine/Prove.swift',"for other in another(held[i]) {","for other in another(held[i]).prefix(0) {",'aLawMaySayWhich'),
 ('a move sees the jobs of the one before',P,"var own: [M.Job] = []","var own = jobs\n      jobs = []",'aMoveSeesOnly'),
 ('a screen does not wake',P,"        self.wake()\n","",'oneThatAScreenShows'),
-('a screen sleeps only once',P,"        self.alarm = nil\n","",'aLaterTime'),
+('it stops itself as it wakes',P,"        self.alarm = nil\n","",'whatItDoesWhenItWakes'),
+('a clock that is set back puts it off',P,"        self.latest = max(self.latest, due)\n","",'aClockThatIsSetBack'),
 ('a job inside a job comes first',P,"    guard !working else { return }\n","",'jobsAreDone'),
 ]
 

@@ -152,18 +152,28 @@ extension Kept<Order> {
   #expect(did == [.ask(Id("1"))] && slept.first == 15 * 60)
   for one in wakes.dropFirst() { one.resume() }
 }
-@MainActor @Test func aLaterTimeIsWaitedForAgain() async throws {
+@MainActor @Test func aClockThatIsSetBackPutsNothingOff() async throws {
   let hands = Hands()
   var slept: [TimeInterval] = []
-  // It always sleeps a minute too short, as it does when somebody sets the clock back.
   let seat = Live<Order>(work: { _ in }, now: { hands.now }, sleep: { time in
     slept.append(time)
     await Task.yield()
-    hands.go(slept.count == 1 ? time - 60 : time)
+    hands.go(slept.count == 1 ? time - 60 * 60 : time)
   })
   seat.hear(.hold)
-  while seat.state.seat != .free { await Task.yield() }
-  #expect(slept == [15 * 60, 60])
+  for _ in 0..<100 where seat.state.seat != .free { await Task.yield() }
+  #expect(seat.state.seat == .free)
+  seat.hear(.hold)
+  for _ in 0..<100 where seat.state.seat != .free { await Task.yield() }
+  #expect(seat.state.seat == .free)
+  #expect(slept == [15 * 60, 15 * 60])
+}
+@MainActor @Test func whatItDoesWhenItWakesIsNotCancelled() async throws {
+  var cancelled: [Bool] = []
+  let pair = Live<Pair>(work: { _ in cancelled.append(Task.isCancelled) }, sleep: { _ in })
+  pair.hear(.b)
+  for _ in 0..<100 where cancelled.isEmpty { await Task.yield() }
+  #expect(cancelled == [false])
 }
 @MainActor @Test func jobsAreDoneInTheOrderTheyCame() throws {
   var did: [Order.Job] = []

@@ -99,7 +99,9 @@ public final class Live<M: Machine> {
   @ObservationIgnored private var owed: [M.Job] = []
   @ObservationIgnored private var working = false
   @ObservationIgnored private var alarm: (due: Date, task: Task<Void, Never>)?
-  @ObservationIgnored private let now: () -> Date
+  @ObservationIgnored private let clock: () -> Date
+  /// It never goes back. Somebody sets the clock, and what comes in a minute would come an hour and a minute later.
+  @ObservationIgnored private var latest = Date.distantPast
   @ObservationIgnored private let sleep: @MainActor (TimeInterval) async throws -> Void
 
   public init(
@@ -107,7 +109,7 @@ public final class Live<M: Machine> {
     now: @escaping () -> Date = { Date() },
     sleep: @escaping @MainActor (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
   ) {
-    (self.held, state, self.now, self.sleep, self.work) = (held, held.state, now, sleep, work)
+    (self.held, state, clock, self.sleep, self.work) = (held, held.state, now, sleep, work)
     set()
   }
   deinit { alarm?.task.cancel() }
@@ -117,6 +119,10 @@ public final class Live<M: Machine> {
   public func hear(_ e: M.Event) { moved(held.hear(e, at: now())) }
   public func wake() { moved(held.wake(at: now())) }
 
+  private func now() -> Date {
+    latest = max(latest, clock())
+    return latest
+  }
   private func moved(_ jobs: [M.Job]) {
     if state != held.state { state = held.state }
     set()
@@ -131,10 +137,12 @@ public final class Live<M: Machine> {
     guard held.due != alarm?.due else { return }
     alarm?.task.cancel()
     alarm = held.due.map { due in
-      (due, Task { [weak self, sleep, now] in
-        do { try await sleep(max(0, due.timeIntervalSince(now()))) } catch { return }
+      let left = max(0, due.timeIntervalSince(now()))
+      return (due, Task { [weak self, sleep] in
+        do { try await sleep(left) } catch { return }
         guard !Task.isCancelled, let self else { return }
         self.alarm = nil
+        self.latest = max(self.latest, due)
         self.wake()
       })
     }
