@@ -1,5 +1,12 @@
 # State machine for Swift
 
+**Your compiler lets this through, but our state machine doesn’t.**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/invitation-night.webp">
+  <img src=".github/invitation-day.webp" width="840" alt="An invitation to dinner at Nora’s. It expired on Friday, and it still says: You’re in!">
+</picture>
+
 **No unintended state.** You write what something can be and what can happen to it, as Swift enums. Every event is tried in
 every state before it may run.
 
@@ -16,7 +23,7 @@ It needs Swift 6, and iOS 17, macOS 14, watchOS 10, tvOS 17 or visionOS 1. It ha
 .package(url: "https://github.com/turbotobias/state-machine-swift", exact: "0.1.8")
 ```
 
-A machine is its types and a few functions:
+This is the invitation on the card. A machine is its types and a few functions:
 
 ```swift
 import StateMachine
@@ -80,6 +87,12 @@ A test proves it, and holds every move there is:
     sent @due on late -> expired
     """)
 }
+```
+
+Let an expired one in, as on the card. It compiles, and it is refused:
+
+```text
+it breaks nobodyGetsInLate: expired on accept -> accepted
 ```
 
 It is also proved by itself, in a debug build, the first time it is used: a wrong one stops there with the reason. A released
