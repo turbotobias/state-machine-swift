@@ -22,9 +22,9 @@ case "work":
   // So many ms from now, to see what a later program does.
   let ahead = (Double(word(2)) ?? 0) / 1000
   let orders = Kept<Order>(in: try Rows(word(1), now: { Date() + ahead }))
-  try await orders.tick { id, job in
+  try await orders.tick { id, job, key in
     guard case .ask(let ask) = job else { return nil }
-    say("asked \(id) \(ask.text)")
+    say("asked \(id) \(ask.text) \(key)")
     return .paid(receipt: ask)
   }
 default: say("shop buy FILE NAME HOW-MANY, or shop work FILE")

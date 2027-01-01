@@ -2,7 +2,7 @@
 import Foundation
 import SQLite3
 
-/// It was not reached, or its answer was lost. Tell it again: what was saved already changes nothing.
+/// It was not reached, or its answer was lost. Look before you tell it again: it may have been saved.
 public struct Down: Error, Equatable, CustomStringConvertible { public let description: String }
 /// There is no row by that id.
 public struct Missing: Error, Equatable { public let id: String }
@@ -96,7 +96,7 @@ public struct Kept<M: SavedMachine>: Sendable {
   public init(in rows: Rows) { self.rows = rows }
 
   /// A new one. Says whether there was none by that id.
-  @discardableResult public func create(_ id: String) throws -> Bool { try save(id, nil, M.start, []) }
+  @discardableResult public func create(_ id: String) throws -> Bool { try save(id, nil, M.start, [], nil) }
   /// Tells it something, after everything whose time has come. Gives what it is then.
   @discardableResult public func send(_ id: String, _ e: M.Event) throws -> M.State { try turn(id, e) }
   /// What it is now, after everything whose time has come.
@@ -109,9 +109,10 @@ public struct Kept<M: SavedMachine>: Sendable {
     }
   }
   /// Everything whose time has come: deadlines, and then the jobs, the oldest first. `work` does one, and gives the event that
-  /// comes of it, if any does. When it fails, nobody knows, and it is done again: so give its id to whoever does it. What can
-  /// not be opened stops nothing else, and is told at the end. Call it at `next`, and after a `send` whose job should not wait.
-  public func tick(isolation: isolated (any Actor)? = #isolation, _ work: (String, M.Job) async throws -> M.Event?) async throws {
+  /// comes of it, if any does. That it is done is saved with that event, or not at all. When it fails, or takes more than a
+  /// minute, it is done again with the same key, which no other job has: give that to whoever does it. What can not be opened
+  /// stops nothing else, and is told at the end. Call it at `next`, and after a `send` whose job should not wait.
+  public func tick(isolation: isolated (any Actor)? = #isolation, _ work: (_ id: String, _ job: M.Job, _ key: String) async throws -> M.Event?) async throws {
     var left: [(id: String, what: String, why: any Error)] = []
     let minute: Int64 = 60_000, come = rows.now().ms
     let late = "update \(t)_rows set due = ?2 where id = (select id from \(t)_rows where due <= ?1 order by due, id limit 1) returning id"
@@ -121,13 +122,12 @@ public struct Kept<M: SavedMachine>: Sendable {
     }
     while true {
       let now = rows.now().ms
-      let take = "update \(t)_jobs set at = ?2 where n = (select n from \(t)_jobs where at <= ?1 order by at, n limit 1) returning n, id, job"
+      let take = "update \(t)_jobs set at = ?2 where n = (select n from \(t)_jobs where at <= ?1 order by at, n limit 1) returning n, key, id, job"
       guard let owed = try run(take, .number(now), .number(now + minute)).first else { break }
-      guard owed.count == 3, let id = owed[1].text, let text = owed[2].text else { throw Down(description: "a job without an id") }
+      guard owed.count == 4, let key = owed[1].text, let id = owed[2].text, let text = owed[3].text else { throw Down(description: "a job without an id") }
       do {
         guard let job = open(M.Job.self, text) else { throw Unknown(text: text) }
-        if let e = try await work(id, job) { try send(id, e) }
-        _ = try run("delete from \(t)_jobs where n = ?1", owed[0])
+        if let e = try await work(id, job, key) { _ = try turn(id, e, did: owed[0]) } else { _ = try run("delete from \(t)_jobs where n = ?1", owed[0]) }
       } catch let why as Down { throw why } catch { left.append((id, text, error)) }
     }
     if !left.isEmpty { throw Undone(left: left) }
@@ -138,14 +138,15 @@ public struct Kept<M: SavedMachine>: Sendable {
     let tables = [
       "create table if not exists \(t)_rows (id text primary key not null, revision integer not null, row text not null, due integer)",
       "create index if not exists \(t)_rows_due on \(t)_rows (due) where due is not null",
-      "create table if not exists \(t)_jobs (n integer primary key autoincrement, id text not null, job text not null, at integer not null default 0)",
+      "create table if not exists \(t)_jobs (n integer primary key autoincrement, key text not null default (lower(hex(randomblob(16)))), id text not null, job text not null, at integer not null default 0)",
       "create index if not exists \(t)_jobs_at on \(t)_jobs (at, n)",
     ]
     return Array(try rows.run(tables.map { Ask(sql: $0, values: []) } + all).dropFirst(tables.count))
   }
   private func run(_ sql: String, _ values: Value...) throws -> [[Value]] { try ask([Ask(sql: sql, values: values)]).first ?? [] }
-  /// Writes the row and adds the jobs, when the row is still as it was read: none, or that revision. Says whether it did.
-  private func save(_ id: String, _ was: Int64?, _ to: M.State, _ jobs: [M.Job]) throws -> Bool {
+  /// Writes the row, adds the jobs, and takes away the one that this is the answer of, when the row is still as it was read:
+  /// none, or that revision. Says whether it did.
+  private func save(_ id: String, _ was: Int64?, _ to: M.State, _ jobs: [M.Job], _ did: Value?) throws -> Bool {
     let due = M.first(to).map { Value.number($0.0.ms) } ?? .none
     let row: [Value] = [.text(id), .text(json(try apart(to))), due]
     let first = if let was {
@@ -155,19 +156,21 @@ public struct Kept<M: SavedMachine>: Sendable {
     }
     // It goes in only when the one before it did, and the first only with the row.
     let owe = "insert into \(t)_jobs (id, job) select ?1, ?2 where changes() > 0"
-    let said = try ask([first] + jobs.map { Ask(sql: owe, values: [.text(id), .text(json(try apart($0)))]) })
+    let owed = try jobs.map { Ask(sql: owe, values: [.text(id), .text(json(try apart($0)))]) }
+    let over = did.map { Ask(sql: "delete from \(t)_jobs where n = ?1 and changes() > 0", values: [$0]) }
+    let said = try ask([first] + owed + (over.map { [$0] } ?? []))
     return said.first?.isEmpty == false
   }
-  /// Reads, moves and saves, again from the start when somebody else was first.
-  private func turn(_ id: String, _ e: M.Event?) throws -> M.State {
+  /// Reads, moves and saves, again from the start when somebody else was first. `did` is the job that this is the answer of.
+  private func turn(_ id: String, _ e: M.Event?, did: Value? = nil) throws -> M.State {
     let tries = 20
     for _ in 0..<tries {
       guard let row = try run("select revision, row from \(t)_rows where id = ?1", .text(id)).first else { throw Missing(id: id) }
       guard row.count == 2, let revision = row[0].number, let text = row[1].text else { throw Down(description: "a row without a revision") }
       let from = try proved.open(text)
       let (to, jobs) = try proved.run(from.state, e, rows.now())
-      if to == from.state, jobs.isEmpty { return to }
-      if try save(id, revision, to, jobs) { return to }
+      if to == from.state, jobs.isEmpty, did == nil { return to }
+      if try save(id, revision, to, jobs, did) { return to }
     }
     throw Down(description: "\(tries) others were first")
   }

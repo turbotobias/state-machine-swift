@@ -165,18 +165,25 @@ BY_HAND = [
 ('it remembers what it was told', 'enum Told { static var told = 0 }', 'not concurrency-safe'),
 ]
 P, Q = 'Sources/SwiftMachine/Proved.swift', 'Sources/SwiftMachine/Rows.swift'
-SAVE = "      if try save(id, revision, to, jobs) { return to }\n"
-SEND = "        if let e = try await work(id, job) { try send(id, e) }\n"
-DONE = '        _ = try run("delete from \\(t)_jobs where n = ?1", owed[0])\n'
+SAVE = "      if try save(id, revision, to, jobs, did) { return to }\n"
+WORK = "        if let e = try await work(id, job, key) { _ = try turn(id, e, did: owed[0]) } else { "
+DONE = '_ = try run("delete from \\(t)_jobs where n = ?1", owed[0]) '
+ANSWER = "_ = try turn(id, e, did: owed[0]) }"
 IN_SAVING = [
 ('the revision is not looked at',Q,"where id = ?1 and revision = ?4 returning id","where id = ?1 and ?4 >= 0 returning id",'twoTellItSomething'),
-('somebody else was first, and nobody notices',Q,SAVE,"      _ = try save(id, revision, to, jobs)\n      return to\n",'twoTellItSomething'),
+('somebody else was first, and nobody notices',Q,SAVE,"      _ = try save(id, revision, to, jobs, did)\n      return to\n",'twoTellItSomething'),
 ('somebody else was first, and it gives up',Q,"let tries = 20","let tries = 1",'twoTellItSomething'),
-('the jobs are not kept with the row',Q,"[first] + jobs.map","[first] + jobs.dropFirst().map",'oneTellsItSomething'),
+('the jobs are not kept with the row',Q,"let owed = try jobs.map","let owed = try jobs.dropFirst().map",'oneTellsItSomething'),
 ('the jobs of a row that was not saved',Q,"select ?1, ?2 where changes() > 0","select ?1, ?2",'twoTellItTheSame'),
-('done before it is done',Q,SEND,DONE+SEND,'oneTellsItSomething'),
-('done before its answer is saved',Q,SEND,"        let e = try await work(id, job)\n"+DONE+"        if let e { try send(id, e) }\n",'oneTellsItSomething'),
-('a job is never marked done',Q,DONE,'','oneTellsItSomething'),
+('done before it is done',Q,WORK,"        "+DONE+"\n"+WORK,'oneTellsItSomething'),
+('a job is never marked done',Q,DONE,'','aJobWithNoAnswer'),
+('its answer is saved, and the job is still owed',Q,ANSWER,"_ = try turn(id, e) }",'oneTellsItSomething'),
+('its answer is saved, and then that it is done',Q,ANSWER,"_ = try turn(id, e); "+DONE+"}",'oneTellsItSomething'),
+('done, and its answer was not saved',Q,"where n = ?1 and changes() > 0","where n = ?1",'oneDoesAJobWhileAnother'),
+('an answer that changes nothing, and the job is still owed',Q,"jobs.isEmpty, did == nil {","jobs.isEmpty {",'aJobWithNoAnswer'),
+('another key each time',Q,"set at = ?2 where","set at = ?2, key = lower(hex(randomblob(16))) where",'aJobIsTriedAgain'),
+('a key that another job has',Q,"default (lower(hex(randomblob(16))))","default 'a key'",'aJobIsTriedAgain'),
+('a key that is the same in every database',Q,"returning n, key, id, job","returning n, cast(n as text) as key, id, job",'aJobIsTriedAgain'),
 ('the deadline is not saved',Q,"let due = M.first(to).map { Value.number($0.0.ms) } ?? .none","let due = Value.none",'oneTellsItToWait'),
 ('a deadline put off for too long',Q,".number(come), .number(come + minute)",".number(come), .number(come + 60 * minute)",'oneTellsItToWait'),
 ('SQL: a deadline a moment late',Q,"where due <= ?1","where due < ?1",'aHoldRunsOut'),

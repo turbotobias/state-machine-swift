@@ -62,7 +62,7 @@ extension Kept<Order> {
   /// The bank says yes to everything. Gives what it was asked.
   func bank() async throws -> [String] {
     var asked: [String] = []
-    try await tick { id, job in
+    try await tick { id, job, _ in
       guard case .ask(let ask) = job else { return nil }
       asked.append("\(id) \(ask.text)")
       return .paid(receipt: ask)
@@ -81,6 +81,51 @@ extension Kept<Order> {
   #expect(try await orders.bank() == [])
   #expect(try orders.look("seat 1").seat == .sold)
   #expect(throws: Missing(id: "seat 2")) { try orders.look("seat 2") }
+}
+/// Two seats are paid for, and the bank answers a minute later: with which key was it asked, each time?
+private func askedWith() async throws -> [String] {
+  let hands = Hands(), orders = Kept<Order>(in: try Rows(":memory:", now: { hands.now }))
+  for id in ["seat 1", "seat 2"] {
+    try orders.create(id)
+    try orders.send(id, .hold)
+    try orders.send(id, .pay(ask: Id("ask 1")))
+  }
+  var keys: [String] = []
+  await #expect(throws: Undone.self) {
+    try await orders.tick { _, _, key in
+      keys.append(key)
+      throw CancellationError()
+    }
+  }
+  hands.go(60)
+  try await orders.tick { _, job, key in
+    guard case .ask(let ask) = job else { return nil }
+    keys.append(key)
+    return .paid(receipt: ask)
+  }
+  #expect(try orders.look("seat 2").seat == .sold)
+  return keys
+}
+@Test func aJobIsTriedAgainWithTheSameKeyAndNoOtherHasIt() async throws {
+  let keys = try await askedWith(), others = try await askedWith()
+  #expect(keys.count == 4 && keys.prefix(2) == keys.suffix(2))
+  #expect(Set(keys + others).count == 4)
+}
+@Test func aJobWithNoAnswerOrOneThatChangesNothingIsDoneOnce() async throws {
+  let hands = Hands(), orders = Kept<Order>(in: try Rows(":memory:", now: { hands.now }))
+  for id in ["seat 1", "seat 2"] {
+    try orders.create(id)
+    try orders.send(id, .pay(ask: Id("ask 1")))
+  }
+  var told: [String] = []
+  for _ in 0..<2 {
+    try await orders.tick { id, _, _ in
+      told.append(id)
+      return id == "seat 1" ? .refused : nil
+    }
+    hands.go(60)
+  }
+  #expect(told == ["seat 1", "seat 2"])
 }
 @Test func aHoldRunsOutByItself() async throws {
   let hands = Hands(), rows = try Rows(":memory:", now: { hands.now }), orders = Kept<Order>(in: rows)

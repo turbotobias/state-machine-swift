@@ -28,21 +28,22 @@ while time.time()<end:
         if q.poll() is not None: del live[q]
 for p in live: p.kill(); p.wait()
 last=[subprocess.run([B[0],'work',D,str(a)],capture_output=True,text=True) for a in (120_000,240_000)]
-said=collections.Counter(); held=set(); paying=set(); asked=collections.Counter()
+said=collections.Counter(); held=set(); paying=set(); asked=collections.Counter(); keys=collections.defaultdict(set)
 for f in out:
     f.seek(0)
     for l in f.read().split('\n'):
         w=l.split()
         if len(w)==2 and w[0]=='held': held.add(w[1])
         if len(w)==2 and w[0]=='paying': paying.add(w[1])
-        if len(w)==3 and w[0]=='asked': asked[w[2]]+=1
+        if len(w)==4 and w[0]=='asked': asked[w[2]]+=1; keys[w[2]].add(w[3])
 for r in last:
     for l in r.stdout.split('\n'):
         w=l.split()
-        if len(w)==3: asked[w[2]]+=1
+        if len(w)==4: asked[w[2]]+=1; keys[w[2]].add(w[3])
 q=lambda s: subprocess.run(['/usr/bin/sqlite3',D,s],capture_output=True,text=True)
 rows={a:json.loads(b) for a,b in (l.split('|',1) for l in q('select id,row from orders_rows').stdout.strip().split('\n') if l)}
-bad=[]
+bad=[f'{a} was asked with {len(k)} keys' for a,k in keys.items() if len(k)>1]
+if len(set().union(*keys.values()))<len(keys): bad.append('two have the same key')
 for i in held:
     if i not in rows: bad.append(f'{i} was held, and is not there')
 for i in paying:

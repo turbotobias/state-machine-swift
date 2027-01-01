@@ -70,10 +70,10 @@ private func onDisk(_ test: (String) async throws -> Void) async throws {
     try pairs.send(id, .a)
   }
   var did: [String] = []
-  try await pairs.tick { id, _ in
+  try await pairs.tick { id, _, _ in
     did.append(id)
     // Another one comes by meanwhile: what is being done is not done twice.
-    try await pairs.tick { id, _ in
+    try await pairs.tick { id, _, _ in
       did.append(id)
       return .didA
     }

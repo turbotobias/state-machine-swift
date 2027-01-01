@@ -71,7 +71,7 @@ Use https://github.com/turbotobias/swift-machine here. Its README says when and 
 **By hand.**
 
 ```swift
-.package(url: "https://github.com/turbotobias/swift-machine", exact: "0.2.0")
+.package(url: "https://github.com/turbotobias/swift-machine", exact: "0.3.0")
 ```
 
 | Needs | Runs on |
@@ -320,10 +320,10 @@ let invites = Kept<Invite>(in: try Rows("rows.db"))
 try invites.create("ada")
 try invites.send("ada", .send)
 // Every minute, or at `invites.next`: do what is due.
-try await invites.tick { id, job in
+try await invites.tick { id, job, key in
   switch job {
-  case .mail: await mail(id)
-  case .welcome: await welcome(id)
+  case .mail: await mail(id, key)
+  case .welcome: await welcome(id, key)
   }
   return nil  // or the event that came of it
 }
@@ -331,13 +331,15 @@ try await invites.tick { id, job in
 
 It is saved in SQLite, which every Apple device has.
 
-The state and its jobs are saved together, or not at all. A job that fails is tried again after a minute.
+The state and its jobs are saved together, or not at all. A job's answer and its “done” are saved together too.
+
+A job that fails is tried again after a minute, with the same `key`. No other job has that key. Give it to whoever does the job. Many mail and payment services skip a key they have seen.
 
 ## What it can’t do, on purpose
 
 | It can’t | Why not |
 | --- | --- |
-| **Do a job exactly once** | Nobody can. Your app can crash after the mail is sent, but before that is saved. So the job runs again. Give it an id, and the second one is skipped |
+| **Do a job exactly once** | Nobody can. Your app can crash after the mail is sent, but before that is saved. So the job runs again, with the same `key`. Give the key to the mail service, and it skips the second one |
 | **Look outside itself** | The same box must always give the same answer. If it could look at the clock or your variables, testing every box would prove nothing |
 | **Take any number or text** | There would be no end of boxes to try. Name the values it can have, or keep it outside and send its id |
 | **Be shared by an app and its server** | You update one before the other. Then they no longer agree on the states. Send events instead |
