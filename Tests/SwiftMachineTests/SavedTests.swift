@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import StateMachine
+@testable import SwiftMachine
 
 private enum Program: String { case tellsA, tellsB, ticks }
 private struct Running: Hashable {

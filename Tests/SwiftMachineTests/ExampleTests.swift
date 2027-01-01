@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import StateMachine
+@testable import SwiftMachine
 
 @Test func nobodyGetsInLate() throws {
   #expect(try Invite.check(file: Examples.file("Invite")) == """

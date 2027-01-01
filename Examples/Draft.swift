@@ -1,4 +1,4 @@
-import StateMachine
+import SwiftMachine
 
 /// A text written on two devices: the newest is kept.
 public enum Draft: Machine {

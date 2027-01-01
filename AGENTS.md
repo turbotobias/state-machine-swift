@@ -12,7 +12,7 @@ python3 crash.py "$(swift build -c release --show-bin-path)/shop" /tmp/rows.db 2
 - **A check is never lost.** What refuses less than before needs the reason in the commit, and a new check comes with a fault
   in `break.py`.
 - The words of a move and the tables are the same as in
-  [state-machine-ts-effect](https://github.com/turbotobias/state-machine-ts-effect), whose `alike/alike.py` compares Swift,
+  [typescript-machine](https://github.com/turbotobias/typescript-machine), whose `alike/alike.py` compares Swift,
   TypeScript and Blood on random machines. Change them in all, or in none.
 - It is public: no product's name, path, data or rule in code, tests, commits or issues.
 - A release: raise the version in `README.md`, all of the above, build it for iOS and watchOS, commit, tag `X.Y.Z` (Swift's

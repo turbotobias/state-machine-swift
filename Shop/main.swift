@@ -1,7 +1,7 @@
 // A program that sells seats: `shop buy rows.db a 100` or `shop work rows.db`. Kill it whenever you like.
 import Examples
 import Foundation
-import StateMachine
+import SwiftMachine
 
 let said = Array(CommandLine.arguments.dropFirst())
 func word(_ i: Int) -> String { i < said.count ? said[i] : "" }

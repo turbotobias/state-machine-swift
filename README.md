@@ -1,4 +1,4 @@
-# State machine for Swift
+# Swift Machine
 
 **Your compiler lets this through, but our state machine doesn’t.**
 
@@ -20,13 +20,13 @@ or a law breaks, it is refused, with the shortest way there.
 It needs Swift 6, and iOS 17, macOS 14, watchOS 10, tvOS 17 or visionOS 1. It has no dependencies and no macros.
 
 ```swift
-.package(url: "https://github.com/turbotobias/state-machine-swift", exact: "0.1.8")
+.package(url: "https://github.com/turbotobias/swift-machine", exact: "0.2.0")
 ```
 
 This is the invitation on the card. A machine is its types and a few functions:
 
 ```swift
-import StateMachine
+import SwiftMachine
 
 /// An invitation: it runs out after a week, and nobody gets in late.
 public enum Invite: SavedMachine {
@@ -111,7 +111,7 @@ Button("Accept") { invite.hear(.accept) }
 ```
 
 What does its jobs without the machine itself goes in at once: `Live<Invite> { job in mail.send(job) }`. An app with a
-`Live` of its own writes `StateMachine.Live`.
+`Live` of its own writes `SwiftMachine.Live`.
 
 In an actor, behind a lock or in a loop of your own, as a value:
 
@@ -156,7 +156,7 @@ A row and the jobs it owes are saved together or not at all. When a job fails it
 
 **What it can not do:** a job is done at least once, so twice after a crash at the wrong moment. Give its id to whoever does
 it. A machine that no test proves is not caught before a debug build runs it. One that calls a function of yours that looks
-at the clock may not be caught either: keep all of it in its own file, which imports nothing but `StateMachine`.
+at the clock may not be caught either: keep all of it in its own file, which imports nothing but `SwiftMachine`.
 
 ## When, and how
 
@@ -174,8 +174,8 @@ at the clock may not be caught either: keep all of it in its own file, which imp
 ## More
 
 - [Examples/Order.swift](Examples/Order.swift): a seat, its hold and its payment, with a law for each way to lose money.
-- The same for [TypeScript and Effect](https://github.com/turbotobias/state-machine-ts-effect),
-  [Rust](https://github.com/turbotobias/state-machine-rust) and
-  [Blood](https://github.com/turbotobias/state-machine-blood), with the same tables. The names of cases are written as each
+- The same for [TypeScript and Effect](https://github.com/turbotobias/typescript-machine),
+  [Rust](https://github.com/turbotobias/rust-machine) and
+  [Blood](https://github.com/turbotobias/blood-machine), with the same tables. The names of cases are written as each
   language does.
 - [AGENTS.md](AGENTS.md): how to change this repository.

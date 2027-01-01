@@ -1,4 +1,4 @@
-import StateMachine
+import SwiftMachine
 
 /// An invitation: it runs out after a week, and nobody gets in late.
 public enum Invite: SavedMachine {

@@ -2,7 +2,7 @@
 import Foundation
 import Testing
 
-@testable import StateMachine
+@testable import SwiftMachine
 
 private nonisolated(unsafe) var later = false
 /// It says another thing after it was proved.

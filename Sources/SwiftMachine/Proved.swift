@@ -23,7 +23,7 @@ extension Machine {
     public static func prove() -> Proved<Self> {
       // Its proof found every state that it can come to in `saved`, so what is of no such kind can not be.
       let states = (Self.self as? any SavedMachine.Type)?.saved.states
-      return Proved(kinds: states.map { Set($0.compactMap { StateMachine.open(State.self, $0) }.compactMap { try? Seen($0).kind }) })
+      return Proved(kinds: states.map { Set($0.compactMap { SwiftMachine.open(State.self, $0) }.compactMap { try? Seen($0).kind }) })
     }
     public static func check() throws -> String { try proof(of: Self.self).moves }
   #endif
@@ -39,7 +39,7 @@ public struct Proved<M: Machine>: Sendable {
   public func hold() -> Held<M> { Held(state: M.start, proved: self) }
   /// One that was kept as `text`, when it is something this machine can be.
   public func open(_ text: String) throws(Unknown) -> Held<M> {
-    guard let state = StateMachine.open(M.State.self, text), knows(state) else { throw Unknown(text: text) }
+    guard let state = SwiftMachine.open(M.State.self, text), knows(state) else { throw Unknown(text: text) }
     return Held(state: state, proved: self)
   }
 
@@ -82,7 +82,7 @@ public struct Held<M: Machine>: Sendable {
       return jobs
     } catch {
       // It reads something that it was not told: it says another thing here than when it was proved.
-      Logger(subsystem: "state-machine", category: "\(M.self)").fault("it would be \(error.text), which was never proved")
+      Logger(subsystem: "swift-machine", category: "\(M.self)").fault("it would be \(error.text), which was never proved")
       assertionFailure("\(M.self) would be \(error.text), which was never proved")
       return []
     }

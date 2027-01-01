@@ -49,8 +49,8 @@ IN_A_MACHINE = [
 (D,'an event it says that it ignores, and answers',[('[.clear] :','[.clear, .wrote(turn: .any)] :')],'it always answers that'),
 (D,'whichever id it says',[('clear }','clear(by: Id) }'),('? [.clear] :','? [.clear(by: .any)] :')],'whichever id it says'),
 # What the machine was not told.
-(O,'it reads the clock',[('import StateMachine\n','import Foundation\nimport StateMachine\n'),(ASK,'      if Date().timeIntervalSince1970 > 0 { return s }\n'+ASK)],'imports Foundation'),
-(O,'it reads the clock with a part of a module',[('import StateMachine\n','import struct Foundation.Date\nimport StateMachine\n'),(ASK,'      if Date().timeIntervalSince1970 > 0 { return s }\n'+ASK)],'imports Foundation'),
+(O,'it reads the clock',[('import SwiftMachine\n','import Foundation\nimport SwiftMachine\n'),(ASK,'      if Date().timeIntervalSince1970 > 0 { return s }\n'+ASK)],'imports Foundation'),
+(O,'it reads the clock with a part of a module',[('import SwiftMachine\n','import struct Foundation.Date\nimport SwiftMachine\n'),(ASK,'      if Date().timeIntervalSince1970 > 0 { return s }\n'+ASK)],'imports Foundation'),
 (O,'it reads a finer clock',[(ASK,'      if ContinuousClock.now > ContinuousClock.now { return s }\n'+ASK)],'it looks at ContinuousClock'),
 (O,'it throws dice',[(ASK,'      if Bool.random() { return s }\n'+ASK)],'it looks at random'),
 (O,'it reads a setting',[(ASK,'      if CommandLine.arguments.isEmpty { return s }\n'+ASK)],'it looks at CommandLine'),
@@ -65,7 +65,7 @@ IN_A_MACHINE = [
 (O,'it remembers what it was told, in a box',[('  public static let start','  final class Box: @unchecked Sendable { var told = 0 }\n  static let box = Box()\n  public static let start'),(ASK,'      box.told += 1\n      if box.told % 2 == 1 { return s }\n'+ASK)],'it looks at class'),
 (O,'it remembers what it was told, unsafely',[('  public static let start','  nonisolated(unsafe) static var told = 0\n  public static let start'),(ASK,'      told += 1\n      if told % 2 == 1 { return s }\n'+ASK)],'it looks at unsafe'),
 ]
-FIVE = '''import StateMachine
+FIVE = '''import SwiftMachine
 /// Five ids at once: wrong only when all five differ.
 enum NAME: Machine {
   static let proved = prove()
@@ -90,7 +90,7 @@ enum NAME: Machine {
   }
 }
 '''
-SEVEN = '''import StateMachine
+SEVEN = '''import SwiftMachine
 /// Seven turns at once: wrong only when two that come are both between two that are there, the one before the other.
 enum NAME: Machine {
   static let proved = prove()
@@ -115,7 +115,7 @@ enum NAME: Machine {
   }
 }
 '''
-TIC = '''import StateMachine
+TIC = '''import SwiftMachine
 /// Two times that wake each other, so that it never gets to what it was told.
 enum NAME: Machine {
   static let proved = prove()
@@ -149,7 +149,7 @@ enum NAME: Machine {
 '''
 WHOLE = [('five ids at once', FIVE, 'it breaks onlyItsOwnClears'), ('two turns between two', SEVEN, 'it breaks onlyClearClears'), ('two times that wake each other', TIC, 'comes again at once')]
 # These the compiler refuses.
-HAND = 'import Examples\nimport StateMachine\n@MainActor func hand() {\n  var seat = Order.proved.hold()\n  let live = Live<Order>()\n  _ = live\n  seat.hear(.hold)\n'
+HAND = 'import Examples\nimport SwiftMachine\n@MainActor func hand() {\n  var seat = Order.proved.hold()\n  let live = Live<Order>()\n  _ = live\n  seat.hear(.hold)\n'
 BY_HAND = [
 ('proved by hand', 'let p = Proved<Order>(kinds: nil)', "initializer is inaccessible"),
 ('a state put in', 'seat.state = Order.start', "setter is inaccessible"),
@@ -164,7 +164,7 @@ BY_HAND = [
 ('it changes what it was given', 'func on(_ s: Order.State) { s.seat = .free }', "'s' is a 'let' constant"),
 ('it remembers what it was told', 'enum Told { static var told = 0 }', 'not concurrency-safe'),
 ]
-P, Q = 'Sources/StateMachine/Proved.swift', 'Sources/StateMachine/Rows.swift'
+P, Q = 'Sources/SwiftMachine/Proved.swift', 'Sources/SwiftMachine/Rows.swift'
 SAVE = "      if try save(id, revision, to, jobs) { return to }\n"
 SEND = "        if let e = try await work(id, job) { try send(id, e) }\n"
 DONE = '        _ = try run("delete from \\(t)_jobs where n = ?1", owed[0])\n'
@@ -190,11 +190,11 @@ IN_SAVING = [
 ('a second one replaces the first',Q,"on conflict do nothing returning id","on conflict do update set row = ?2 returning id",'itIsSaved'),
 ('what was not proved happens',P,'      guard knows(to) else { throw Unknown(text: "\\(to)") }\n','','whatWasNotProved'),
 ('what has come is told after what happens',P,"    while let (time, late) = M.first(s), time.ms <= now.ms { s = try tell(s, late) }\n    if let e { s = try tell(s, e) }\n","    if let e { s = try tell(s, e) }\n    while let (time, late) = M.first(s), time.ms <= now.ms { s = try tell(s, late) }\n",'whereItIsHeld'),
-('a job that names another is no mistake','Sources/StateMachine/Prove.swift',"for other in another(held[i]) {","for other in another(held[i]).prefix(0) {",'aLawMaySayWhich'),
+('a job that names another is no mistake','Sources/SwiftMachine/Prove.swift',"for other in another(held[i]) {","for other in another(held[i]).prefix(0) {",'aLawMaySayWhich'),
 ('a move sees the jobs of the one before',P,"var own: [M.Job] = []","var own = jobs\n      jobs = []",'aMoveSeesOnly'),
 ('a screen does not wake',P,"        self.wake()\n","",'oneThatAScreenShows'),
 ('it stops itself as it wakes',P,"        self.alarm = nil\n","",'whatItDoesWhenItWakes'),
-('a time loses a millisecond','Sources/StateMachine/Machine.swift',"* 1000).rounded())","* 1000).rounded(.down))",'aTimeIsTheSame'),
+('a time loses a millisecond','Sources/SwiftMachine/Machine.swift',"* 1000).rounded())","* 1000).rounded(.down))",'aTimeIsTheSame'),
 ('what was put off is waited for',P,"        guard !Task.isCancelled else { return }\n","",'whatIsPutOff'),
 ('what has come is waited for',P,"        if left > 0 { do {","        if left >= 0 { do {",'whatHasComeIsNotWaitedFor'),
 ('a clock that is set back puts it off',P,"        self.latest = max(self.latest, due)\n","",'aClockThatIsSetBack'),
@@ -221,7 +221,7 @@ def machines(todo, d):
     copy(d)
     os.makedirs(d + '/Faults')
     p = open(d + '/Package.swift').read()
-    open(d + '/Package.swift', 'w').write(p.replace('  targets: [\n', '  targets: [\n    .executableTarget(name: "Faults", dependencies: ["StateMachine", "Examples"], path: "Faults"),\n'))
+    open(d + '/Package.swift', 'w').write(p.replace('  targets: [\n', '  targets: [\n    .executableTarget(name: "Faults", dependencies: ["SwiftMachine", "Examples"], path: "Faults"),\n'))
     calls = []
     for i, (machine, _, change, _) in enumerate(todo):
         name = f'Fault{i}'
@@ -237,7 +237,7 @@ def machines(todo, d):
         f = f'{d}/Faults/{name}.swift'; open(f, 'w').write(t)
         calls.append(f'tell({i}, {name}.self, "{f}", {right})')
     open(d + '/Faults/main.swift', 'w').write('''import Examples
-import StateMachine
+import SwiftMachine
 func tell<M: Machine>(_ i: Int, _: M.Type, _ file: String, _ right: String) {
   do {
     let moves = try M.check(file: file).split(separator: "\\n"), was = right.split(separator: "\\n")

@@ -1,4 +1,4 @@
-import StateMachine
+import SwiftMachine
 
 /// Two things to do, each with a job whose answer comes back. The second one waits half a minute first.
 enum Pair: SavedMachine {

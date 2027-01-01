@@ -1,4 +1,4 @@
-import StateMachine
+import SwiftMachine
 
 /// A seat, and the money for it.
 public enum Order: SavedMachine {

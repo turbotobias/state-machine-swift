@@ -22,9 +22,9 @@ func explore<Node>(_ starts: [Node], key: (Node) throws -> String, next: (Node) 
 struct Seen<A: Finite> {
   let one: A, words: [String], json: String, met: [Case]
   init(_ one: A) throws {
-    let tree = try StateMachine.apart(one)
+    let tree = try SwiftMachine.apart(one)
     var met: [Case] = []
-    (self.one, words, json) = (one, StateMachine.words(tree) { met.append($0) }, StateMachine.json(tree))
+    (self.one, words, json) = (one, SwiftMachine.words(tree) { met.append($0) }, SwiftMachine.json(tree))
     self.met = met
   }
   /// The same for two that differ only in which ids and turns they hold.
@@ -36,7 +36,7 @@ private func with<A: Finite>(_ one: A, _ other: (Tree) -> Tree) throws -> A {
     guard case .all(let tag, let of, let fields) = tree else { return other(tree) }
     return .all(tag: tag, of: of, fields.map { Field(name: $0.name, held: each($0.held)) })
   }
-  return try together(A.self, each(try StateMachine.apart(one)))
+  return try together(A.self, each(try SwiftMachine.apart(one)))
 }
 /// The same, when every time is this one.
 private func timed<A: Finite>(_ one: A, _ ms: Int64) throws -> A {
@@ -199,7 +199,7 @@ private func tried<M: Machine>(_: M.Type, _ watch: Watch) throws -> Proof<M> {
     let one = try ask(from.one, e.one, Now(ms: 0, stopped: false))
     let again = try ask(from.one, it.later, Now(ms: 60_000, stopped: false))
     let third = try ask(still, e.one, Now(ms: 0, stopped: true))
-    func says(_ it: (to: M.State, jobs: [M.Job])) throws -> [String] { try StateMachine.says(seen(it.to), seen(it.jobs)) }
+    func says(_ it: (to: M.State, jobs: [M.Job])) throws -> [String] { try SwiftMachine.says(seen(it.to), seen(it.jobs)) }
     let then = try says(one)
     guard try then == says(again), try then == says(third) else {
       throw Wrong("on \(said(e.words)) \(said(from.words)) says something else when it is asked again")
@@ -364,8 +364,8 @@ func onlyWhatItIsTold<M: Machine>(_: M.Type, in file: String) throws {
   if code.firstMatch(of: try Regex("\\b(enum|struct|extension)\\s+\(name)\\b").wordBoundaryKind(.simple)) == nil {
     throw Wrong("prove it in the file that it is written in, and not in \(file)")
   }
-  for one in code.matches(of: /\bimport[ \t]+(?:(?:struct|class|enum|protocol|typealias|func|let|var)[ \t]+)?(\w+)/) where one.1 != "StateMachine" {
-    throw Wrong("its file imports \(one.1): it needs nothing but StateMachine, and could look at a clock with that")
+  for one in code.matches(of: /\bimport[ \t]+(?:(?:struct|class|enum|protocol|typealias|func|let|var)[ \t]+)?(\w+)/) where one.1 != "SwiftMachine" {
+    throw Wrong("its file imports \(one.1): it needs nothing but SwiftMachine, and could look at a clock with that")
   }
   let outside = /\b(random\w*|shuffled?|\w+RandomNumberGenerator|\w+Clock|hashValue|Hasher|CommandLine|readLine|Task|MainActor|unsafe\w*|nonisolated\(unsafe\)|Mirror|ObjectIdentifier|class|actor|Set|Dictionary)\b/
   // Swift's own idea of a word goes on after a dot.
