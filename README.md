@@ -1,34 +1,174 @@
 # Swift Machine
 
-**Your compiler lets this through, but our state machine doesn’t.**
+**Swift’s compiler lets this through.**
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/invitation-night.webp">
   <img src=".github/invitation-day.webp" width="840" alt="An invitation to dinner at Nora’s. It expired on Friday, and it still says: You’re in!">
 </picture>
+</p>
 
-**No unintended state.** You write what something can be and what can happen to it, as Swift enums. Every event is tried in
-every state before it may run.
+## The idea
 
-An app keeps `isLoading`, `error`, `data` and `isRetrying` apart, and sixteen combinations exist where four mean something.
-The other twelve are the bugs: the spinner over the result, the refund for what was never paid, the timer of the last attempt
-that ends this one. Here they are one state, and every event was tried in every state it can come to. If one is not answered,
-or a law breaks, it is refused, with the shortest way there.
+An invitation has four **states**. Three **events** can happen to it.
 
-## Start
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/moves-night.svg">
+  <img src=".github/moves-day.svg" width="640" alt="new becomes sent on send. sent becomes accepted on accept, or expired on late, after 7 days. From expired to accepted there is no way: it is refused.">
+</picture>
+</p>
 
-It needs Swift 6, and iOS 17, macOS 14, watchOS 10, tvOS 17 or visionOS 1. It has no dependencies and no macros.
+Four states times three events is 12 boxes. We try all 12.
+
+| | send | accept | late |
+| --- | --- | --- | --- |
+| **new** | **sent** | stays | stays |
+| **sent** | stays | **accepted** | **expired** |
+| **accepted** | stays | stays | stays |
+| **expired** | stays | stays | stays |
+
+The bug on the card is in one box: **expired** and **accept**.
+
+Forget a box, and your test fails. Break a rule, and your test fails.
+
+### When to use it
+
+| Use it | Don’t |
+| --- | --- |
+| A payment, a booking, an invitation | One value that nothing depends on |
+| Loading, error and retry together | A plain on and off switch |
+| Anything with a timer | A sum or a list |
+
+## Why
+
+Most apps use loose flags: `isLoading`, `error`, `data`, `isRetrying`. Each is on or off. That makes 16 combinations.
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/flags-night.svg">
+  <img src=".github/flags-day.svg" width="640" alt="All 16 combinations of four flags. In 4 of them one flag is on, and they make sense. The other 12 are bugs, such as isLoading and data at once.">
+</picture>
+</p>
+
+| The bug | What went wrong |
+| --- | --- |
+| A spinner on top of the result | `isLoading` and `data` are both on |
+| A refund for something nobody paid | The refund never asked if it was paid |
+| A new try that stops too early | The timer of the old try was still running |
+
+Here there are no loose flags. There is one state at a time.
+
+## Install
+
+**With an agent.** Paste this:
+
+```text
+Use https://github.com/turbotobias/swift-machine here. Its README says when and how.
+```
+
+**By hand.**
 
 ```swift
 .package(url: "https://github.com/turbotobias/swift-machine", exact: "0.2.0")
 ```
 
-This is the invitation on the card. A machine is its types and a few functions:
+| Needs | Runs on |
+| --- | --- |
+| Swift 6. No other packages, no macros | iOS 17, macOS 14, watchOS 10, tvOS 17, visionOS 1 |
+
+## Write it
+
+This is the invitation on the card. Give it a file of its own. That file may import nothing but `SwiftMachine`.
+
+**1. What can it be?**
+
+```swift
+public enum State: Finite { case new, sent(until: Due), accepted, expired }
+public static let start = State.new
+```
+
+**2. What can happen?**
+
+```swift
+public enum Event: Finite { case send, accept, late }
+```
+
+**3. What work does it ask for?**
+
+```swift
+public enum Job: Finite { case mail, welcome }
+```
+
+**4. What happens when?**
+
+```swift
+public static func on(_ s: State, _ e: Event, _ now: Now, _ jobs: inout [Job]) -> State {
+  switch (s, e) {
+  case (.new, .send):
+    jobs.append(.mail)
+    return .sent(until: now + .seconds(7 * 86_400))
+  case (.sent, .accept):
+    jobs.append(.welcome)
+    return .accepted
+  case (.sent, .late): return .expired
+  default: return s
+  }
+}
+```
+
+**5. What comes by itself, and when?**
+
+```swift
+public static func due(_ s: State) -> [(Due, Event)] { if case .sent(let until) = s { [(until, .late)] } else { [] } }
+```
+
+No timer? Leave it out.
+
+**6. When does nothing happen?**
+
+```swift
+public static func ignores(_ s: State) -> [Event] {
+  switch s {
+  case .new: [.accept, .late]
+  case .sent: [.send]
+  case .accepted, .expired: [.send, .accept, .late]
+  }
+}
+```
+
+Does it only sometimes do nothing? It goes in the list too.
+
+**7. Where may it end?**
+
+```swift
+public static func ends(_ s: State) -> Bool { s == .accepted || s == .expired }
+```
+
+It never ends? Leave it out.
+
+**8. What must never happen?**
+
+Each rule says what would break it. It can look at `from`, `e`, `to` and `jobs`.
+
+```swift
+public enum Law: Finite { case nobodyGetsInLate, onlyGuestsAreWelcomed }
+public static func breaks(_ law: Law, _ move: Move<Self>) -> Bool {
+  switch law {
+  case .nobodyGetsInLate: move.from == .expired && move.to == .accepted
+  case .onlyGuestsAreWelcomed: move.to != .accepted && move.jobs.contains(.welcome)
+  }
+}
+```
+
+<details>
+<summary><b>The whole file</b></summary>
 
 ```swift
 import SwiftMachine
 
-/// An invitation: it runs out after a week, and nobody gets in late.
+/// An invitation. It runs out after a week. Nobody gets in late.
 public enum Invite: SavedMachine {
   public static let proved = prove()
   public enum State: Finite { case new, sent(until: Due), accepted, expired }
@@ -37,7 +177,7 @@ public enum Invite: SavedMachine {
   public enum Law: Finite { case nobodyGetsInLate, onlyGuestsAreWelcomed }
 
   public static let start = State.new
-  /// What it is after `e`. What is to be done about it goes into `jobs`.
+  /// What happens when? Work goes into `jobs`.
   public static func on(_ s: State, _ e: Event, _ now: Now, _ jobs: inout [Job]) -> State {
     switch (s, e) {
     case (.new, .send):
@@ -50,9 +190,9 @@ public enum Invite: SavedMachine {
     default: return s
     }
   }
-  /// The times it waits for, and the event that comes at each.
+  /// What comes by itself, and when?
   public static func due(_ s: State) -> [(Due, Event)] { if case .sent(let until) = s { [(until, .late)] } else { [] } }
-  /// Every state says which events do nothing there. One too many or too few is refused.
+  /// When does nothing happen?
   public static func ignores(_ s: State) -> [Event] {
     switch s {
     case .new: [.accept, .late]
@@ -60,16 +200,16 @@ public enum Invite: SavedMachine {
     case .accepted, .expired: [.send, .accept, .late]
     }
   }
-  /// Where it may stay for good.
+  /// Where may it end?
   public static func ends(_ s: State) -> Bool { s == .accepted || s == .expired }
-  /// The laws, each by what would break it.
+  /// What must never happen?
   public static func breaks(_ law: Law, _ move: Move<Self>) -> Bool {
     switch law {
     case .nobodyGetsInLate: move.from == .expired && move.to == .accepted
     case .onlyGuestsAreWelcomed: move.to != .accepted && move.jobs.contains(.welcome)
     }
   }
-  /// Only for one that is saved: its table, and one of every kind of state and job ever written there.
+  /// Only if you save it: its table, and one of each state and job you ever saved.
   public static let saved = Saved(
     table: "invites",
     states: [#"{"_tag":"new"}"#, #"{"_tag":"sent","until":0}"#, #"{"_tag":"accepted"}"#, #"{"_tag":"expired"}"#],
@@ -77,11 +217,51 @@ public enum Invite: SavedMachine {
 }
 ```
 
-A test proves it, and holds every move there is:
+</details>
+
+## When two answers can come
+
+You send a photo. It is slow, so you send it again. Now two answers can come. Only the last one counts.
+
+Give each try an id. Keep it in the state. Compare it when the answer comes.
+
+```swift
+public enum State: Finite { case idle, sending(id: Id), sent }
+public enum Event: Finite { case send(id: Id), arrived(id: Id) }
+public static func on(_ s: State, _ e: Event, _ now: Now, _ jobs: inout [Job]) -> State {
+  switch (s, e) {
+  case (.idle, .send(let id)), (.sending, .send(let id)):
+    jobs.append(.put(id: id))
+    return .sending(id: id)
+  // An old answer has another id. Nothing happens.
+  case (.sending(let last), .arrived(let id)): return id == last ? .sent : s
+  default: return s
+  }
+}
+public static func ignores(_ s: State) -> [Event] {
+  s == .sent ? [.send(id: .any), .arrived(id: .any)] : [.arrived(id: .any)]
+}
+```
+
+The test tries both: the same id, and another one.
+
+A state, an event and a job can hold these:
+
+| It says | Use | Compare | Make one |
+| --- | --- | --- | --- |
+| Which one | `Id` | `a == b` | `Id("42")` |
+| Which came first | `Turn` | `a > b` | `Turn(7)` |
+| Until when | `Due` | It goes in `due` | `now + .seconds(60)` |
+| One of a few words | An enum of your own, with `Finite` | `a == .lost` | `.lost` |
+
+Make ids and turns outside the machine, and send them in.
+
+## Test it
 
 ```swift
 @Test func nobodyGetsInLate() throws {
-  #expect(try Invite.check() == """
+  let file = #filePath.replacing("Tests/AppTests/InviteTests.swift", with: "Sources/App/Invite.swift")
+  #expect(try Invite.check(file: file) == """
     new on send -> sent @due + mail
     sent @due on accept -> accepted + welcome
     sent @due on late -> expired
@@ -89,46 +269,57 @@ A test proves it, and holds every move there is:
 }
 ```
 
-Let an expired one in, as on the card. It compiles, and it is refused:
+`file` is where the machine is written. The test reads it too.
+
+No list yet? Leave it empty. The failed test shows you the list.
+
+Now let a late guest in, as on the card. It compiles. The test says no:
 
 ```text
 it breaks nobodyGetsInLate: expired on accept -> accepted
 ```
 
-It is also proved by itself, in a debug build, the first time it is used: a wrong one stops there with the reason. A released
-app does not prove it again, so it starts at once.
+No test yet? A debug build also checks it, the first time it runs. A release build does not, so your app starts fast.
 
 ## Run it
 
-In a view. It is observable, wakes by itself when its time comes, and hands out its jobs one after the other:
+**In a view.** It wakes up by itself when time is up.
 
 ```swift
 @State private var invite = Live<Invite>()
 
 Button("Accept") { invite.hear(.accept) }
   .disabled(invite.state == .expired)
-  .onAppear { invite.work = { job in /* do it, or start it; what comes of it is an event: hear it */ } }
+  .onAppear { invite.work = { job in /* do it. What comes of it is an event: hear it */ } }
 ```
 
-What does its jobs without the machine itself goes in at once: `Live<Invite> { job in mail.send(job) }`. An app with a
-`Live` of its own writes `SwiftMachine.Live`.
-
-In an actor, behind a lock or in a loop of your own, as a value:
+**One step at a time.** You keep it yourself, in an actor or a loop. It gives you the jobs to do.
 
 ```swift
 var held = Invite.proved.hold()
 let jobs = held.hear(.send)  // [.mail]
 held.due                     // when to call `held.wake()`
-held.text                    // to keep it, and `try Invite.proved.open(text)` to go on
+held.text                    // save this. `try Invite.proved.open(text)` reads it
 ```
 
-Saved in the system's SQLite, where any number of programs share it and any of them may die at any moment:
+**In a database.** Many copies of your program can share it. Any of them can crash.
+
+Add its table to the machine, and one of each state and job. Later, only add to this list. Never remove.
+
+```swift
+public static let saved = Saved(
+  table: "invites",
+  states: [#"{"_tag":"new"}"#, #"{"_tag":"sent","until":0}"#, #"{"_tag":"accepted"}"#, #"{"_tag":"expired"}"#],
+  jobs: [#"{"_tag":"mail"}"#, #"{"_tag":"welcome"}"#])
+```
+
+Then:
 
 ```swift
 let invites = Kept<Invite>(in: try Rows("rows.db"))
 try invites.create("ada")
 try invites.send("ada", .send)
-// At `invites.next`, or whenever the program wakes: every deadline that has come, and every job that is owed.
+// Every minute, or at `invites.next`: do what is due.
 try await invites.tick { id, job in
   switch job {
   case .mail: await mail(id)
@@ -138,44 +329,36 @@ try await invites.tick { id, job in
 }
 ```
 
-A row and the jobs it owes are saved together or not at all. When a job fails it comes again in a minute.
+It is saved in SQLite, which every Apple device has.
 
-## What is refused
+The state and its jobs are saved together, or not at all. A job that fails is tried again after a minute.
 
-| | |
+## What it can’t do, on purpose
+
+| It can’t | Why not |
 | --- | --- |
-| An event that a state forgot | It has to be answered, or named in `ignores` |
-| A law that some move breaks | Shown with the move; a law that nothing could break is refused too |
-| A state that nothing leaves, or that nothing leads to | Unless it says that it `ends` there |
-| A job that nothing asks for | |
-| A deadline that never comes, or that comes again for ever | |
-| An id in an event that nobody compares | A late answer to an old question would pass for the new one |
-| A number, a text or a list without end | Name what it can be: a count is `enum Tries: Int, Finite { case none, one, two }` |
-| A machine that looks at the clock, chance or what an id holds | The same state and event always give the same |
-| A saved row or job that a new version can not open | What `saved` lists has to open for ever: only add to it |
+| **Do a job exactly once** | Nobody can. Your app can crash after the mail is sent, but before that is saved. So the job runs again. Give it an id, and the second one is skipped |
+| **Look outside itself** | The same box must always give the same answer. If it could look at the clock or your variables, testing every box would prove nothing |
+| **Take any number or text** | There would be no end of boxes to try. Name the values it can have, or keep it outside and send its id |
+| **Be shared by an app and its server** | You update one before the other. Then they no longer agree on the states. Send events instead |
+| **Save anywhere but SQLite** | It must survive a crash in the middle. We keep one, and test it hard |
 
-**What it can not do:** a job is done at least once, so twice after a crash at the wrong moment. Give its id to whoever does
-it. A machine that no test proves is not caught before a debug build runs it. One that calls a function of yours that looks
-at the clock may not be caught either: keep all of it in its own file, which imports nothing but `SwiftMachine`.
+## Good habits
 
-## When, and how
-
-- **Use it** when two or more values limit each other: flags, a status and a timestamp, a request that is out, a timer, a
-  count of tries. One value that nothing depends on stays a plain variable.
-- Write down the combinations that mean something. Those are the states, and each holds only what it has. The ones that must
-  not be are the laws.
-- An answer from outside is three events: yes, no, and nobody knows. It carries the `Id` or `Turn` of what was asked.
-- A deadline is a field with `Due` and an entry in `due`, never a timer of your own.
-- `on` does nothing itself: it puts jobs in `jobs`.
-- Name what it holds, or the label is `_0` in what is saved.
-- Keep the list of moves in a test. When it changes, read it: that is what your change does.
-- One machine lives in one program. Between programs, send events and show what comes out, never the state.
+| Do | Not |
+| --- | --- |
+| An answer from outside is three events: **yes**, **no**, **don’t know** | Treat “don’t know” as “no” |
+| Give each question an id, and each answer the same id | Trust the last answer |
+| Put a deadline in the state, with `Due` | Start your own timer |
+| Ask for work in `jobs` | Do work inside `on` |
+| Keep the list of moves in your test. When it changes, read it | Update it without reading |
+| Let an app and its server send each other events | Share one machine between them |
+| Name what a case holds: `sent(until: Due)` | `sent(Due)`. It is saved without a name |
 
 ## More
 
-- [Examples/Order.swift](Examples/Order.swift): a seat, its hold and its payment, with a law for each way to lose money.
-- The same for [TypeScript and Effect](https://github.com/turbotobias/typescript-machine),
-  [Rust](https://github.com/turbotobias/rust-machine) and
-  [Blood](https://github.com/turbotobias/blood-machine), with the same tables. The names of cases are written as each
-  language does.
-- [AGENTS.md](AGENTS.md): how to change this repository.
+| Look at | What it is |
+| --- | --- |
+| [A seat and its payment](Examples/Order.swift) | A bigger example, with a rule for each way to lose money |
+| [TypeScript](https://github.com/turbotobias/typescript-machine) · [Rust](https://github.com/turbotobias/rust-machine) · [Blood](https://github.com/turbotobias/blood-machine) | The same, in other languages |
+| [AGENTS.md](AGENTS.md) | How to change this repository |

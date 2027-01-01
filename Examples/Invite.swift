@@ -1,6 +1,6 @@
 import SwiftMachine
 
-/// An invitation: it runs out after a week, and nobody gets in late.
+/// An invitation. It runs out after a week. Nobody gets in late.
 public enum Invite: SavedMachine {
   public static let proved = prove()
   public enum State: Finite { case new, sent(until: Due), accepted, expired }
@@ -9,7 +9,7 @@ public enum Invite: SavedMachine {
   public enum Law: Finite { case nobodyGetsInLate, onlyGuestsAreWelcomed }
 
   public static let start = State.new
-  /// What it is after `e`. What is to be done about it goes into `jobs`.
+  /// What happens when? Work goes into `jobs`.
   public static func on(_ s: State, _ e: Event, _ now: Now, _ jobs: inout [Job]) -> State {
     switch (s, e) {
     case (.new, .send):
@@ -22,9 +22,9 @@ public enum Invite: SavedMachine {
     default: return s
     }
   }
-  /// The times it waits for, and the event that comes at each.
+  /// What comes by itself, and when?
   public static func due(_ s: State) -> [(Due, Event)] { if case .sent(let until) = s { [(until, .late)] } else { [] } }
-  /// Every state says which events do nothing there. One too many or too few is refused.
+  /// When does nothing happen?
   public static func ignores(_ s: State) -> [Event] {
     switch s {
     case .new: [.accept, .late]
@@ -32,16 +32,16 @@ public enum Invite: SavedMachine {
     case .accepted, .expired: [.send, .accept, .late]
     }
   }
-  /// Where it may stay for good.
+  /// Where may it end?
   public static func ends(_ s: State) -> Bool { s == .accepted || s == .expired }
-  /// The laws, each by what would break it.
+  /// What must never happen?
   public static func breaks(_ law: Law, _ move: Move<Self>) -> Bool {
     switch law {
     case .nobodyGetsInLate: move.from == .expired && move.to == .accepted
     case .onlyGuestsAreWelcomed: move.to != .accepted && move.jobs.contains(.welcome)
     }
   }
-  /// Only for one that is saved: its table, and one of every kind of state and job ever written there.
+  /// Only if you save it: its table, and one of each state and job you ever saved.
   public static let saved = Saved(
     table: "invites",
     states: [#"{"_tag":"new"}"#, #"{"_tag":"sent","until":0}"#, #"{"_tag":"accepted"}"#, #"{"_tag":"expired"}"#],
